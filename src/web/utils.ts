@@ -278,6 +278,26 @@ export function getCleanNodeText(nodeText: string) {
     return nodeClean.slice(0, lastIndexChar);
 }
 
+// manual page of the GEN routine named by p4 of an f statement: 10 / -10 -> gen10, "tanh" -> gentanh
+export function getGenKey(node: Node): string | null {
+    let pfield = node;
+    let statement = pfield.parent;
+    while (statement && statement.type !== "score_statement_func") {
+        pfield = statement;
+        statement = statement.parent;
+    }
+    if (!statement) { return null; }
+
+    const genField = statement.childrenForFieldName("pfield")[1];
+    if (!genField || genField.id !== pfield.id) { return null; }
+
+    const text = genField.text.trim().replace(/^-+/, "");
+    const named = text.match(/^"(.*)"$/);
+    if (named) { return `gen${named[1]}`; }
+    if (!/^\d+$/.test(text)) { return null; }
+    return `gen${String(parseInt(text, 10)).padStart(2, "0")}`;
+}
+
 export function getNameAndTypeFromLegacyVar(variable: string): { varName: string, varType: string } {
     const vMatch = variable.match(/^([a-z])(.*?)(\[\])*$/);
     if (!vMatch) { return { varName: variable, varType: "" }; }

@@ -11,6 +11,7 @@ import {
     getUnusedLabelFromKind,
     getUndefinedLabelFromKind,
     getCleanNodeText,
+    getGenKey,
     getPreservedLines,
     addListedOpcodes,
     ResolveIncludedUdoResult
@@ -44,11 +45,22 @@ let indentsQuery: Query;
 let injectionsQuery: Query;
 
 let opcodeFromManual: Record<string, string>;
+let scoregensFromManual: Record<string, string> = {};
 
-const OPCODE_HOVER_MANUAL_PAGE = "https://csound.com/manual/opcodes";
+const MANUAL_BASE_URL = "https://csound.com/manual";
+// the manual imports the Cabbage pages, but only cabbageaudio.com publishes them
+const CABBAGE_DOCS_URL = "https://cabbageaudio.com/docs/opcodes";
 
-function opWithManualLink(name: string, doc: string): string {
-    return `[Open in Csound Manual ↗](${OPCODE_HOVER_MANUAL_PAGE}/${name}/)\n\n${doc}`;
+// online page of a manual opcode or score page, as manual_page_url in csound-lsp/src/assets.rs
+function manualPageUrl(section: "opcodes" | "scoregens", name: string): string {
+    if (section === "opcodes" && name.toLowerCase().startsWith("cabbage")) {
+        return `${CABBAGE_DOCS_URL}/${name.toLowerCase()}/`;
+    }
+    return `${MANUAL_BASE_URL}/${section}/${name}/`;
+}
+
+function opWithManualLink(name: string, doc: string, section: "opcodes" | "scoregens" = "opcodes"): string {
+    return `[Open in Csound Manual ↗](${manualPageUrl(section, name)})\n\n${doc}`;
 }
 
 let jsonOpcodes: Map<string, any>;
@@ -170,6 +182,7 @@ connection.onInitialize(async (params): Promise<InitializeResult> => {
         injectionsQuery = new Query(csoundLanguage, options.injections);
 
         opcodeFromManual = options.opcodeInfos;
+        scoregensFromManual = options.scoregenInfos ?? {};
         jsonOpcodes = options.opcodeCompletions;
         jsonFlags = options.flagCompletions;
         jsonMacros = options.macroCompletions;
@@ -578,6 +591,21 @@ connection.onHover(({ textDocument, position }): Hover | null => {
             } else {
                 return null;
             }
+            return null;
+        case "number":
+        case "string": {
+            const genKey = getGenKey(currentNode);
+            const genDoc = genKey ? scoregensFromManual[genKey] : undefined;
+            if (genKey && genDoc) {
+                return {
+                    contents: {
+                        kind: "markdown",
+                        value: opWithManualLink(genKey, genDoc, "scoregens")
+                    }
+                };
+            }
+            return null;
+        }
         default:
             return null;
     }
