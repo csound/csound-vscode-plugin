@@ -45,6 +45,12 @@ let injectionsQuery: Query;
 
 let opcodeFromManual: Record<string, string>;
 
+const OPCODE_HOVER_MANUAL_PAGE = "https://csound.com/manual/opcodes";
+
+function opWithManualLink(name: string, doc: string): string {
+    return `[Open in Csound Manual ↗](${OPCODE_HOVER_MANUAL_PAGE}/${name}/)\n\n${doc}`;
+}
+
 let jsonOpcodes: Map<string, any>;
 let jsonFlags: Map<string, any>;
 let jsonMacros: Map<string, any>;
@@ -505,7 +511,7 @@ connection.onHover(({ textDocument, position }): Hover | null => {
                 return {
                     contents: {
                         kind: "markdown",
-                        value: doc
+                        value: opWithManualLink(opName, doc)
                     }
                 };
             }
@@ -553,7 +559,7 @@ connection.onHover(({ textDocument, position }): Hover | null => {
                     return {
                         contents: {
                             kind: "markdown",
-                            value: opTypedName
+                            value: opWithManualLink(childTypeName, opTypedName)
                         }
                     };
                 }
