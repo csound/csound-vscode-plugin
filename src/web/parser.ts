@@ -1251,8 +1251,15 @@ function getAccessType(node: Node, udt: Map<string, UserDefinedType>): AccessVar
 
         if (
             pkind === "xin_statement" || pkind === "modern_udo_inputs" ||
-            pkind === "for_loop" || pkind === "macro_define"
+            pkind === "macro_define"
         ) { return AccessVariableType.write; }
+
+        // only the iterators (before `in`) are written; the iterable and the body are reads
+        if (pkind === "for_loop") {
+            const kwIn = parent.children.find(c => c?.type === "kw_in");
+            const beforeIn = !!kwIn && currentNode.endIndex <= kwIn.startIndex;
+            return beforeIn ? AccessVariableType.write : AccessVariableType.read;
+        }
 
         if (currentNode.type === "identifier" && pkind === "argument_list") {
             const gparent = parent.parent;
