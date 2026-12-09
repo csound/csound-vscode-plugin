@@ -4,6 +4,7 @@ import { Parser, Language, Query, Point, Node } from 'web-tree-sitter';
 import { updateTree, DocState, GError, GenericError, isValidType, iterateTree, parseUdoFile, parseManualStructs, udtHoverTitle, UserDefinedType } from './parser';
 import { complete } from './completion';
 import { listBrowserCsoundOpcodes } from './csoundOpcodes';
+import { parseCsMeta } from './csmeta';
 import {
     SEMANTIC_TOKEN_TYPE,
     getSemanticTokens,
@@ -346,6 +347,28 @@ function validateDocument(uri: string) {
     //         );
     //     }
     // }
+
+    // <CsMeta>: the content is split into several raw_script nodes (at every `<`), so take the text between the tags
+    const toml = injectedLanguages["toml"]?.parser;
+    for (const block of diagnosticReport.csmetaBlocks) {
+        const startTag = block.childForFieldName("csmeta_start_tag");
+        const endTag = block.childForFieldName("csmeta_end_tag");
+        if (!toml || !startTag || !endTag) { continue; }
+
+        const content = doc.text.slice(startTag.endIndex, endTag.startIndex);
+        const { errors } = parseCsMeta(toml, content, startTag.endPosition);
+        for (const error of errors) {
+            pushDiagnostic(diagnostics, cachedDiagnostics, {
+                range: {
+                    start: { line: error.start.row, character: error.start.column },
+                    end: { line: error.end.row, character: error.end.column }
+                },
+                severity: DiagnosticSeverity.Error,
+                source: "csound-lsp",
+                message: error.message
+            });
+        }
+    }
 
     for (const genericError of diagnosticReport.genericErrors) {
         const nodeText = getCleanNodeText(genericError.node.text);

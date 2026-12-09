@@ -55,9 +55,10 @@ export async function activate(context: vscode.ExtensionContext) {
         ],
         // The server runs the same Csound, with the --opcode-lib / --opcode-dir flags of
         // csound.playArgs, to learn the opcodes and types of the plugins it loads.
-        initializationOptions: { isOnWeb: false, csound: csoundSettings() },
-        // sends workspace/didChangeConfiguration with { csound: { ... } } when the settings change
-        synchronize: { configurationSection: "csound" }
+        // cabbage.pathToCabbageBinary (a vscabbage setting) points it to a custom CabbageApp build.
+        initializationOptions: { isOnWeb: false, csound: csoundSettings(), cabbage: cabbageSettings() },
+        // sends workspace/didChangeConfiguration with { csound: { ... }, cabbage: { ... } } when the settings change
+        synchronize: { configurationSection: ["csound", "cabbage"] }
     };
 
     client = new LanguageClient(
@@ -84,6 +85,13 @@ function csoundSettings(): { executable: string; playArgs: string[] } {
     return {
         executable: config.get<string>("executable", "csound"),
         playArgs: config.get<string[]>("playArgs", [])
+    };
+}
+
+// The vscabbage setting the language server reads, to find CabbageApp and its opcodes.json.
+function cabbageSettings(): { pathToCabbageBinary: string } {
+    return {
+        pathToCabbageBinary: vscode.workspace.getConfiguration("cabbage").get<string>("pathToCabbageBinary", "")
     };
 }
 

@@ -26,7 +26,9 @@ export interface TreeReport {
     typedVars: Map<string, string>,
     userDefinitions: UserDefinitions,
     includedUdoFiles: Map<string, UdoFile>,
-    flags: Map<string, Node>
+    flags: Map<string, Node>,
+    // <CsMeta> blocks, whose TOML text the server reads
+    csmetaBlocks: Node[]
 };
 
 export enum GError {
@@ -364,7 +366,8 @@ function initializeTreeReport(): TreeReport {
         typedVars: new Map<string, string>(),
         userDefinitions: initializeUserDefinitions(),
         includedUdoFiles: new Map<string, UdoFile>(),
-        flags: new Map<string, Node>()
+        flags: new Map<string, Node>(),
+        csmetaBlocks: []
     };
 };
 
@@ -772,6 +775,9 @@ export function iterateTree(tree: Tree, macros: any, knownTypes: Map<string, Use
                         }
                     }
                 }
+                break;
+            case "csmeta_block":
+                report.csmetaBlocks.push(currentNode);
                 break;
             case "tag_cabbage_start":
             case "tag_cabbageara_start":
