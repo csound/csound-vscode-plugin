@@ -616,7 +616,9 @@ connection.onHover(({ textDocument, position }): Hover | null => {
             }
             return null;
         case "number":
-        case "string": {
+        case "string":
+        // the minus of a GEN number without normalization (`-10`)
+        case "-": {
             const genKey = getGenKey(currentNode);
             const genDoc = genKey ? scoregensFromManual[genKey] : undefined;
             if (genKey && genDoc) {

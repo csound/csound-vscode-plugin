@@ -291,7 +291,8 @@ export function getGenKey(node: Node): string | null {
     const genField = statement.childrenForFieldName("pfield")[1];
     if (!genField || genField.id !== pfield.id) { return null; }
 
-    const text = genField.text.trim().replace(/^-+/, "");
+    // `[10]`: a single number in brackets is still the GEN number
+    const text = genField.text.trim().replace(/^\[(.*)\]$/s, "$1").trim().replace(/^-+/, "").trim();
     const named = text.match(/^"(.*)"$/);
     if (named) { return `gen${named[1]}`; }
     if (!/^\d+$/.test(text)) { return null; }
