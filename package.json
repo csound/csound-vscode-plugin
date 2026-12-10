@@ -383,11 +383,12 @@
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p -w . --outDir out",
         "check-web": "tsc -p src/web/tsconfig.json --noEmit",
-        "pretest": "npm run test-web-playback && npm run test-web-opcodes && npm run compile-tests && npm run check-web && npm run compile && npm run lint",
+        "pretest": "npm run test-web-playback && npm run test-web-opcodes && npm run test-web-csmeta && npm run compile-tests && npm run check-web && npm run compile && npm run lint",
         "lint": "eslint src --ext ts",
         "test": "node ./out/test/runTest.js",
         "test-web-playback": "node scripts/test-web-playback.cjs",
-        "test-web-opcodes": "node scripts/test-web-opcodes.cjs"
+        "test-web-opcodes": "node scripts/test-web-opcodes.cjs",
+        "test-web-csmeta": "node scripts/test-web-csmeta.cjs"
     },
     "devDependencies": {
         "@types/glob": "^7.2.0",
@@ -417,7 +418,7 @@
         "install": "^0.13.0",
         "path-browserify": "^1.0.1",
         "tree-sitter-bash": "^0.25.1",
-        "tree-sitter-csound": "^1.6.6",
+        "tree-sitter-csound": "^1.6.8",
         "tree-sitter-html": "^0.23.2",
         "tree-sitter-json": "^0.24.8",
         "tree-sitter-python": "^0.25.0",

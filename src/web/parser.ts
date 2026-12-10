@@ -26,7 +26,9 @@ export interface TreeReport {
     typedVars: Map<string, string>,
     userDefinitions: UserDefinitions,
     includedUdoFiles: Map<string, UdoFile>,
-    flags: Map<string, Node>
+    flags: Map<string, Node>,
+    // <CsMeta> blocks of a .csd and `/*<CsMeta> ... */` comments of the other files, whose TOML text the server reads
+    csmetaBlocks: Node[]
 };
 
 export enum GError {
@@ -364,7 +366,8 @@ function initializeTreeReport(): TreeReport {
         typedVars: new Map<string, string>(),
         userDefinitions: initializeUserDefinitions(),
         includedUdoFiles: new Map<string, UdoFile>(),
-        flags: new Map<string, Node>()
+        flags: new Map<string, Node>(),
+        csmetaBlocks: []
     };
 };
 
@@ -772,6 +775,10 @@ export function iterateTree(tree: Tree, macros: any, knownTypes: Map<string, Use
                         }
                     }
                 }
+                break;
+            case "csmeta_block":
+            case "csmeta_block_comment":
+                report.csmetaBlocks.push(currentNode);
                 break;
             case "tag_cabbage_start":
             case "tag_cabbageara_start":
@@ -1251,8 +1258,15 @@ function getAccessType(node: Node, udt: Map<string, UserDefinedType>): AccessVar
 
         if (
             pkind === "xin_statement" || pkind === "modern_udo_inputs" ||
-            pkind === "for_loop" || pkind === "macro_define"
+            pkind === "macro_define"
         ) { return AccessVariableType.write; }
+
+        // only the iterators (before `in`) are written; the iterable and the body are reads
+        if (pkind === "for_loop") {
+            const kwIn = parent.children.find(c => c?.type === "kw_in");
+            const beforeIn = !!kwIn && currentNode.endIndex <= kwIn.startIndex;
+            return beforeIn ? AccessVariableType.write : AccessVariableType.read;
+        }
 
         if (currentNode.type === "identifier" && pkind === "argument_list") {
             const gparent = parent.parent;

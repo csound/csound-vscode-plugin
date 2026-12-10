@@ -4,6 +4,7 @@ import { Parser, Language, Query, Point, Node } from 'web-tree-sitter';
 import { updateTree, DocState, GError, GenericError, isValidType, iterateTree, parseUdoFile, parseManualStructs, udtHoverTitle, UserDefinedType } from './parser';
 import { complete } from './completion';
 import { listBrowserCsoundOpcodes } from './csoundOpcodes';
+import { parseCsMeta } from './csmeta';
 import {
     SEMANTIC_TOKEN_TYPE,
     getSemanticTokens,
@@ -11,6 +12,7 @@ import {
     getUnusedLabelFromKind,
     getUndefinedLabelFromKind,
     getCleanNodeText,
+    getGenKey,
     getPreservedLines,
     addListedOpcodes,
     ResolveIncludedUdoResult
@@ -44,6 +46,23 @@ let indentsQuery: Query;
 let injectionsQuery: Query;
 
 let opcodeFromManual: Record<string, string>;
+let scoregensFromManual: Record<string, string> = {};
+
+const MANUAL_BASE_URL = "https://csound.com/manual";
+// the manual imports the Cabbage pages, but only cabbageaudio.com publishes them
+const CABBAGE_DOCS_URL = "https://cabbageaudio.com/docs/opcodes";
+
+// online page of a manual opcode or score page, as manual_page_url in csound-lsp/src/assets.rs
+function manualPageUrl(section: "opcodes" | "scoregens", name: string): string {
+    if (section === "opcodes" && name.toLowerCase().startsWith("cabbage")) {
+        return `${CABBAGE_DOCS_URL}/${name.toLowerCase()}/`;
+    }
+    return `${MANUAL_BASE_URL}/${section}/${name}/`;
+}
+
+function opWithManualLink(name: string, doc: string, section: "opcodes" | "scoregens" = "opcodes"): string {
+    return `[Open in Csound Manual ↗](${manualPageUrl(section, name)})\n\n${doc}`;
+}
 
 let jsonOpcodes: Map<string, any>;
 let jsonFlags: Map<string, any>;
@@ -164,6 +183,7 @@ connection.onInitialize(async (params): Promise<InitializeResult> => {
         injectionsQuery = new Query(csoundLanguage, options.injections);
 
         opcodeFromManual = options.opcodeInfos;
+        scoregensFromManual = options.scoregenInfos ?? {};
         jsonOpcodes = options.opcodeCompletions;
         jsonFlags = options.flagCompletions;
         jsonMacros = options.macroCompletions;
@@ -327,6 +347,42 @@ function validateDocument(uri: string) {
     //         );
     //     }
     // }
+
+    const toml = injectedLanguages["toml"]?.parser;
+    // a .csd with syntax errors can lose its csd_file node: the comment form is read only when no CSD tag is there
+    const isCsd = doc.text.includes("<CsoundSynthesizer");
+    for (const block of diagnosticReport.csmetaBlocks) {
+        if (!toml) { break; }
+        let content: string;
+        let base: Point;
+        if (block.type === "csmeta_block") {
+            // <CsMeta>: the content is split into several raw_script nodes (at every `<`), so take the text between the tags
+            const startTag = block.childForFieldName("csmeta_start_tag");
+            const endTag = block.childForFieldName("csmeta_end_tag");
+            if (!startTag || !endTag) { continue; }
+            content = doc.text.slice(startTag.endIndex, endTag.startIndex);
+            base = startTag.endPosition;
+        } else {
+            // `/*<CsMeta> ... */` of .orc/.udo/.instr/.inc files, ignored in a .csd
+            const body = block.childForFieldName("content");
+            if (isCsd || !body) { continue; }
+            content = body.text;
+            base = body.startPosition;
+        }
+
+        const { errors } = parseCsMeta(toml, content, base);
+        for (const error of errors) {
+            pushDiagnostic(diagnostics, cachedDiagnostics, {
+                range: {
+                    start: { line: error.start.row, character: error.start.column },
+                    end: { line: error.end.row, character: error.end.column }
+                },
+                severity: DiagnosticSeverity.Error,
+                source: "csound-lsp",
+                message: error.message
+            });
+        }
+    }
 
     for (const genericError of diagnosticReport.genericErrors) {
         const nodeText = getCleanNodeText(genericError.node.text);
@@ -505,7 +561,7 @@ connection.onHover(({ textDocument, position }): Hover | null => {
                 return {
                     contents: {
                         kind: "markdown",
-                        value: doc
+                        value: opWithManualLink(opName, doc)
                     }
                 };
             }
@@ -553,7 +609,7 @@ connection.onHover(({ textDocument, position }): Hover | null => {
                     return {
                         contents: {
                             kind: "markdown",
-                            value: opTypedName
+                            value: opWithManualLink(childTypeName, opTypedName)
                         }
                     };
                 }
@@ -572,6 +628,23 @@ connection.onHover(({ textDocument, position }): Hover | null => {
             } else {
                 return null;
             }
+            return null;
+        case "number":
+        case "string":
+        // the minus of a GEN number without normalization (`-10`)
+        case "-": {
+            const genKey = getGenKey(currentNode);
+            const genDoc = genKey ? scoregensFromManual[genKey] : undefined;
+            if (genKey && genDoc) {
+                return {
+                    contents: {
+                        kind: "markdown",
+                        value: opWithManualLink(genKey, genDoc, "scoregens")
+                    }
+                };
+            }
+            return null;
+        }
         default:
             return null;
     }
