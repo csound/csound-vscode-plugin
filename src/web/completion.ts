@@ -117,7 +117,7 @@ export function regionAt(text: string, offset: number, uri: string): Region {
     const extension = dot >= 0 ? fileName.slice(dot + 1).toLowerCase() : "";
 
     if (extension === "sco") { return "score"; }
-    if (["orc", "udo", "inc"].includes(extension)) { return "orchestra"; }
+    if (["orc", "udo", "inc", "instr"].includes(extension)) { return "orchestra"; }
     if (extension !== "csd" && !new RegExp(SECTION_TAG.source).test(text)) { return "orchestra"; }
 
     let region: Region = "other";

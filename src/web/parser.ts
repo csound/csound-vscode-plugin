@@ -27,7 +27,7 @@ export interface TreeReport {
     userDefinitions: UserDefinitions,
     includedUdoFiles: Map<string, UdoFile>,
     flags: Map<string, Node>,
-    // <CsMeta> blocks, whose TOML text the server reads
+    // <CsMeta> blocks of a .csd and `/*<CsMeta> ... */` comments of the other files, whose TOML text the server reads
     csmetaBlocks: Node[]
 };
 
@@ -777,6 +777,7 @@ export function iterateTree(tree: Tree, macros: any, knownTypes: Map<string, Use
                 }
                 break;
             case "csmeta_block":
+            case "csmeta_block_comment":
                 report.csmetaBlocks.push(currentNode);
                 break;
             case "tag_cabbage_start":

@@ -348,15 +348,29 @@ function validateDocument(uri: string) {
     //     }
     // }
 
-    // <CsMeta>: the content is split into several raw_script nodes (at every `<`), so take the text between the tags
     const toml = injectedLanguages["toml"]?.parser;
+    // a .csd with syntax errors can lose its csd_file node: the comment form is read only when no CSD tag is there
+    const isCsd = doc.text.includes("<CsoundSynthesizer");
     for (const block of diagnosticReport.csmetaBlocks) {
-        const startTag = block.childForFieldName("csmeta_start_tag");
-        const endTag = block.childForFieldName("csmeta_end_tag");
-        if (!toml || !startTag || !endTag) { continue; }
+        if (!toml) { break; }
+        let content: string;
+        let base: Point;
+        if (block.type === "csmeta_block") {
+            // <CsMeta>: the content is split into several raw_script nodes (at every `<`), so take the text between the tags
+            const startTag = block.childForFieldName("csmeta_start_tag");
+            const endTag = block.childForFieldName("csmeta_end_tag");
+            if (!startTag || !endTag) { continue; }
+            content = doc.text.slice(startTag.endIndex, endTag.startIndex);
+            base = startTag.endPosition;
+        } else {
+            // `/*<CsMeta> ... */` of .orc/.udo/.instr/.inc files, ignored in a .csd
+            const body = block.childForFieldName("content");
+            if (isCsd || !body) { continue; }
+            content = body.text;
+            base = body.startPosition;
+        }
 
-        const content = doc.text.slice(startTag.endIndex, endTag.startIndex);
-        const { errors } = parseCsMeta(toml, content, startTag.endPosition);
+        const { errors } = parseCsMeta(toml, content, base);
         for (const error of errors) {
             pushDiagnostic(diagnostics, cachedDiagnostics, {
                 range: {

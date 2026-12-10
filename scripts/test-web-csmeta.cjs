@@ -70,6 +70,27 @@ const {parseCsMeta, parseCsMetaPlugin, parseVersion, pluginAccepts} = load(path.
     r = parseCsMeta(toml, '\n\n', base);
     assert.deepEqual(r, {plugins: [], errors: []});
 
+    // `/*<CsMeta> ... */` at the top of a legacy file, with the grammar wasm the extension bundles
+    const localGrammar = path.resolve(root, '../csound-tree-sitter/tree-sitter-csound.wasm');
+    const grammar = fs.existsSync(localGrammar) ? localGrammar : require.resolve('tree-sitter-csound/tree-sitter-csound.wasm', {paths: [root]});
+    const csound = new Parser();
+    csound.setLanguage(await Language.load(grammar));
+
+    const udo = '/*<CsMeta>\nplugins = ["klib", "bad!"]\n*/\n#define G #0.5#\nopcode Foo, a, a\n  ain xin\n  xout ain\nendop\n';
+    let tree = csound.parse(udo);
+    assert.ok(!tree.rootNode.hasError, 'a .udo with the comment block and a macro parses without errors');
+    const comment = tree.rootNode.children.find(n => n.type === 'csmeta_block_comment');
+    const body = comment.childForFieldName('content');
+    assert.equal(body.text, '\nplugins = ["klib", "bad!"]\n');
+    r = parseCsMeta(toml, body.text, body.startPosition);
+    assert.deepEqual(r.plugins.map(p => p.name), ['klib']);
+    assert.deepEqual([r.errors[0].start, r.errors[0].end], [{row: 1, column: 19}, {row: 1, column: 25}]);
+
+    // in a .csd the comment is not a csd_file child: the server skips it
+    tree = csound.parse('/*<CsMeta>\nplugins = ["klib"]\n*/\n<CsoundSynthesizer>\n<CsInstruments>\ninstr 1\nendin\n</CsInstruments>\n</CsoundSynthesizer>\n');
+    assert.ok(!tree.rootNode.hasError);
+    assert.deepEqual(tree.rootNode.children.map(n => n.type), ['csmeta_block_comment', 'csd_file']);
+
     console.log('web CsMeta parsing: ok');
 })().catch(error => {
     console.error(error);
